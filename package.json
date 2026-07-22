@@ -1,13 +1,32 @@
 {
-  "name": "eslint-config-sync",
+  "name": "eslint-to-oxlint",
   "version": "0.0.1",
-  "description": "",
-  "keywords": [],
+  "description": "从 ESLint flat config（eslint / typescript-eslint / eslint-plugin-unicorn）生成 oxlint 兼容规则集的代码生成工具。",
+  "keywords": [
+    "oxlint",
+    "eslint",
+    "lint",
+    "rules",
+    "codegen",
+    "typescript-eslint",
+    "unicorn",
+    "config"
+  ],
   "license": "ISC",
-  "author": "",
+  "author": "bob <fhlqwe@gmail.com>",
   "type": "module",
-  "main": "index.js",
+  "main": "./oxlint.rules.ts",
+  "exports": {
+    ".": {
+      "types": "./oxlint.rules.ts",
+      "default": "./oxlint.rules.ts"
+    }
+  },
+  "files": [
+    "oxlint.rules.ts"
+  ],
   "scripts": {
+    "generate": "node src/generate-oxlint-rules.ts",
     "lint": "oxlint",
     "fmt": "oxfmt",
     "type": "tsgo"
