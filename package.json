@@ -1,25 +1,25 @@
 {
-  "name": "eslint-confg-sync",
-  "version": "1.0.0",
+  "name": "eslint-config-sync",
+  "version": "0.0.1",
   "description": "",
+  "keywords": [],
+  "license": "ISC",
+  "author": "",
+  "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "oxlint",
-    "fmt": "oxfmt"
+    "fmt": "oxfmt",
+    "type": "tsgo"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "eslint": "^10.7.0",
     "eslint-plugin-unicorn": "^72.0.0",
     "oxfmt": "^0.59.0",
     "oxlint": "^1.74.0",
-    "oxlint-tsgolint": "^7.0.2001",
-    "typescript": "^7.0.2",
+    "oxlint-tsgolint": "^0.25.0",
     "typescript-eslint": "^8.65.0"
   }
 }
