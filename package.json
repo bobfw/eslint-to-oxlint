@@ -3,42 +3,42 @@
   "version": "0.0.1",
   "description": "从 ESLint flat config（eslint / typescript-eslint / eslint-plugin-unicorn）生成 oxlint 兼容规则集的代码生成工具。",
   "keywords": [
-    "oxlint",
+    "codegen",
+    "config",
     "eslint",
     "lint",
+    "oxlint",
     "rules",
-    "codegen",
     "typescript-eslint",
-    "unicorn",
-    "config"
+    "unicorn"
   ],
   "license": "ISC",
   "author": "bob <fhlqwe@gmail.com>",
+  "files": [
+    "oxlint.rules.d.ts",
+    "oxlint.rules.js"
+  ],
   "type": "module",
-  "main": "./oxlint.rules.ts",
+  "main": "./oxlint.rules.js",
   "exports": {
     ".": {
-      "types": "./oxlint.rules.ts",
-      "default": "./oxlint.rules.ts"
+      "types": "./oxlint.rules.d.ts",
+      "default": "./oxlint.rules.js"
     }
   },
-  "files": [
-    "oxlint.rules.ts"
-  ],
   "scripts": {
     "generate": "node src/generate-oxlint-rules.ts",
     "lint": "oxlint",
     "fmt": "oxfmt",
-    "type": "tsgo"
+    "type": "tsrs -b --fast"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
-    "eslint": "^10.7.0",
-    "eslint-plugin-unicorn": "^72.0.0",
-    "oxfmt": "^0.59.0",
-    "oxlint": "^1.74.0",
-    "oxlint-tsgolint": "^0.25.0",
-    "typescript-eslint": "^8.65.0"
+    "eslint": "^10.17.0",
+    "eslint-plugin-unicorn": "^81.0.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsrs": "^7.1.0",
+    "typescript-eslint": "^8.77.0"
   }
 }

@@ -1,23 +1,11 @@
 /**
- * 生成 oxlint 兼容规则。
+ * 生成 oxlint 兼容规则：取三个 ESLint 插件的 recommended 规则，只保留 oxlint 原生支持的。
  *
- * 规则来源（四个 ESLint config）：
- *   eslint.configs.recommended
- *   tseslint.configs.strictTypeChecked
- *   tseslint.configs.stylisticTypeChecked
- *   eslintPluginUnicorn.configs.recommended
+ * 仅保留 severity（deny/warn），丢弃 ESLint 的 options 数组（oxlint 的 options
+ * schema 不一致）；被丢弃 options 的规则会在 stdout 列出供复核。
  *
- * 迁移策略（见 README.md）：
- *  - eslint / typescript-eslint 规则：仅生成 oxlint 支持的、开启的规则，丢弃不支持
- *    及重复规则（tseslint 的 eslint-recommended 在 strict/stylistic 中各出现一次，
- *    以及 core 与 @typescript-eslint 互为覆盖的规则）。
- *  - unicorn 规则：oxlint 支持的走原生规则；不支持的以 jsPlugin 别名 `unicorn-js`
- *    兜底（保留 eslint-plugin-unicorn 依赖）。
- *  - 仅保留 severity（deny/warn），丢弃 ESLint 的 options 数组（oxlint 的 options
- *    schema 不一致）；被丢弃 options 的规则会在 stdout 列出供复核。
- *
- * 产物：项目根目录的 oxlint.rules.ts（带类型声明，由 oxlint 的 defineConfig 提供），
- * 供外部项目 import + 展开合并到各自的 oxlint 配置。
+ * 产物是 .js：Node 不支持对 node_modules 内的 .ts 做类型剥离，外部项目无法 import。
+ * 类型声明在手写的 oxlint.rules.d.ts。
  *
  * 运行：node src/generate-oxlint-rules.ts
  */
@@ -32,11 +20,10 @@ import { writeFileSync } from "node:fs";
 
 type Severity = "deny" | "warn";
 
-// --- 1. 组合四个 ESLint config（与 demo 顺序一致） ----------------------------
+// --- 1. 组合 recommended config -------------------------------------------------
 const flatConfigs = [
   eslint.configs.recommended,
-  ...tseslint.configs.strictTypeChecked,
-  ...tseslint.configs.stylisticTypeChecked,
+  ...tseslint.configs.recommendedTypeChecked,
   eslintPluginUnicorn.configs.recommended,
 ] as ReadonlyArray<Record<string, unknown>>;
 
@@ -77,7 +64,7 @@ function mapToOxlint(name: string): { scope: string; value: string } | null {
   if (name.startsWith("unicorn/")) {
     const value = name.slice("unicorn/".length);
     if (byScope["unicorn"]?.has(value)) return { scope: "unicorn", value };
-    return null; // 交由 jsPlugin 兜底
+    return null;
   }
   // 其余视作 core eslint 规则（本项目未使用 import/ 等其它前缀）
   if (byScope["eslint"]?.has(name)) return { scope: "eslint", value: name };
@@ -91,9 +78,8 @@ function toSeverity(value: unknown): Severity | null {
   return null; // off / 0
 }
 
-// --- 5. 拆分：oxlint 原生规则 vs unicorn-js 兜底；按 oxlint key 去重 ----------
+// --- 5. 筛出 oxlint 原生支持的规则；按 oxlint key 去重 -----------------------
 const rules: Record<string, Severity> = {};
-const jsPluginRules: Record<string, Severity> = {};
 const dropped: string[] = [];
 const lostOptions: string[] = [];
 const emitted = new Set<string>();
@@ -101,8 +87,6 @@ const emitted = new Set<string>();
 for (const [name, value] of Object.entries(merged)) {
   const sev = toSeverity(value);
   if (!sev) continue; // 被关闭的规则跳过
-  if (Array.isArray(value) && value.length > 1) lostOptions.push(name);
-
   const mapped = mapToOxlint(name);
   if (mapped) {
     const key = mapped.scope === "eslint" ? mapped.value : `${mapped.scope}/${mapped.value}`;
@@ -112,48 +96,19 @@ for (const [name, value] of Object.entries(merged)) {
     }
     emitted.add(key);
     rules[key] = sev;
-  } else if (name.startsWith("unicorn/")) {
-    jsPluginRules[`unicorn-js/${name.slice("unicorn/".length)}`] = sev;
+    if (Array.isArray(value) && value.length > 1) lostOptions.push(name);
   } else {
     dropped.push(name);
   }
 }
 
-// --- 6. 序列化为 TS（带类型）并写入 -----------------------------------------
-// 类型由 oxlint 的 defineConfig 提供：rules 是 DummyRuleMap（含 [k: string] 索引签名，
-// 可容纳动态的 unicorn-js/* 键），值为 AllowWarnDeny。仅 severity 对所有规则都类型安全。
-const allRules: Record<string, Severity> = { ...rules, ...jsPluginRules };
-const hasUnicornJs = Object.keys(jsPluginRules).length > 0;
-
-const rulesLines = Object.entries(allRules)
-  .map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)},`)
-  .join("\n");
-
-const jsPluginsBlock = hasUnicornJs
-  ? `\n  jsPlugins: [\n    { name: "unicorn-js", specifier: "eslint-plugin-unicorn" },\n  ],`
-  : "";
-
-// const tsSource = `import { defineConfig } from "oxlint";
-
-// export default defineConfig({
-//   rules: {
-// ${rulesLines}
-//   },${jsPluginsBlock}
-// });
-// `;
-
-const tsSource = `export const deferOxlintConfig: {
-  rules: Record<string, "allow" | "off" | "warn" | "error" | "deny">
-  jsPlugins: { name: string; specifier: string }[]
-} = {
-  rules: {
-  ${rulesLines}
-  }, ${jsPluginsBlock}
-}
+// --- 6. 写入产物 -------------------------------------------------------------
+const source = `// 由 src/generate-oxlint-rules.ts 生成，请勿手动修改
+export const deferOxlintConfig = ${JSON.stringify({ rules }, null, 2)};
 `;
 
-const outPath = fileURLToPath(new URL("../oxlint.rules.ts", import.meta.url));
-writeFileSync(outPath, tsSource);
+const outPath = fileURLToPath(new URL("../oxlint.rules.js", import.meta.url));
+writeFileSync(outPath, source);
 
 // --- 7. 汇报 ----------------------------------------------------------------
 const core = Object.keys(rules).filter((k) => !k.includes("/")).length;
@@ -161,9 +116,8 @@ const tsVariant = Object.keys(rules).filter((k) => k.startsWith("typescript/")).
 const unicornNative = Object.keys(rules).filter((k) => k.startsWith("unicorn/")).length;
 console.log(`✔ wrote ${outPath}`);
 console.log(
-  `  oxlint rules: ${Object.keys(rules).length + Object.keys(jsPluginRules).length} ` +
-    `(core ${core}, typescript ${tsVariant}, unicorn-native ${unicornNative}, ` +
-    `unicorn-js ${Object.keys(jsPluginRules).length})`,
+  `  oxlint rules: ${Object.keys(rules).length} ` +
+    `(core ${core}, typescript ${tsVariant}, unicorn ${unicornNative})`,
 );
 console.log(`  dropped (unsupported/dup): ${dropped.length}`);
 if (dropped.length) {
