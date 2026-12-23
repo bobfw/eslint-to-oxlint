@@ -1,53 +1,79 @@
 # eslint-to-oxlint
 
-将 ESLint flat config 转换为 oxlint 兼容规则集的代码生成工具。
+团队统一的 oxlint + oxfmt 配置。目标：任何人或 Agent 写的代码都遵循同一套写法。
 
-## 这是什么
+## 接入
 
-本工具读取三个 ESLint recommended config，逐条比对 oxlint 是否支持，生成可被外部项目 import 的 `oxlint.rules.js`。每次运行都会基于当前安装的 oxlint 版本重新生成最新兼容规则。
+安装 `oxlint`、`oxfmt`、`tsrs`（类型感知规则的后端）和 `eslint-plugin-unicorn`，把 `oxlint.rules.ts` 和 `oxfmt.base.ts` 复制到项目根目录，然后创建两个配置文件。
 
-规则来源（声明顺序即合并顺序，后者覆盖前者）：
-
-- `eslint.configs.recommended`
-- `tseslint.configs.recommendedTypeChecked`
-- `eslintPluginUnicorn.configs.recommended`
-
-## 迁移策略
-
-- 仅生成 oxlint 原生支持且处于开启状态的规则，其余丢弃，使用方无需安装任何 ESLint 插件。
-- `@typescript-eslint/*` 优先映射到 oxlint 的 `typescript` scope，不支持时回退到 `eslint` core（如 `no-unused-vars`）。
-- 仅保留 severity（`deny` / `warn`），丢弃 ESLint 的 options 数组（oxlint 的 options schema 不一致）；被丢弃 options 的规则会在运行输出中列出供复核。
-
-## 使用
-
-```bash
-pnpm generate      # 或 node src/generate-oxlint-rules.ts
-```
-
-运行后在项目根目录生成 `oxlint.rules.js`，并向 stdout 打印统计信息：规则数（core / typescript / unicorn）、被丢弃的规则、丢弃了 options 的规则。
-
-## 产物
-
-`oxlint.rules.js`（类型见 `oxlint.rules.d.ts`）导出 `deferOxlintConfig`，其 `rules` 是规则名 -> severity 的映射。core 规则无前缀（`no-debugger`），TS 规则为 `typescript/*`，unicorn 规则为 `unicorn/*`。
-
-外部项目安装后通过包名直接 import，再 **展开** 合并到各自的 oxlint 配置：
+`oxlint.config.ts`：
 
 ```ts
 import { defineConfig } from "oxlint";
-import { deferOxlintConfig } from "eslint-to-oxlint";
+
+import { deferOxlintConfig } from "./oxlint.rules.ts";
 
 export default defineConfig({
-  ...deferOxlintConfig,
-  // 项目自有规则
+  extends: [deferOxlintConfig],
+  // 项目自有规则写在这里的 rules / overrides，会叠加在共享规则之上
 });
 ```
 
-`typescript/*` 中的类型感知规则需要使用方开启 `options.typeAware` 才会生效。
+`oxfmt.config.ts`：
 
-## 查看 oxlint 支持的规则
+```ts
+import { defineConfig } from "oxfmt";
+
+import { deferOxfmtConfig } from "./oxfmt.base.ts";
+
+export default defineConfig(deferOxfmtConfig);
+```
+
+> ⚠️ 不能作为 npm 包安装使用：Node 不处理 `node_modules` 内的 `.ts`。同一 monorepo 内可以用 workspace 引用。
+>
+> `tsconfig.json` 需要开启 `allowImportingTsExtensions`（要求 `noEmit`）。
+
+> ⚠️ oxlint 配置必须用 `extends`，不要用 `...deferOxlintConfig` 展开：展开后再写 `rules` 会把共享规则整个替换掉。
+
+在 `package.json` 中加入检查命令，并在 CI 中设为合并的必要条件：
+
+```json
+"check": "oxfmt --check && oxlint && tsrs -b --fast"
+```
+
+在项目的 `CLAUDE.md` / `AGENTS.md` 中加入：
+
+```md
+- 完成任务前必须运行 `pnpm check` 并全部通过；格式问题用 `pnpm oxfmt` 修复，可自动修复的规则用 `pnpm oxlint --fix`。
+- 不要为了通过检查而关闭规则或添加 disable 注释；确有必要时先征得同意，并在注释中写明原因。
+- 新增功能前先找现有的同类实现，沿用它的目录结构、命名和依赖。
+```
+
+## 规则来源
+
+后者覆盖前者：
+
+1. oxlint 的 `correctness` 类别（含 import、promise、react、jsx-a11y 插件）
+2. `eslint.configs.recommended`
+3. `tseslint.configs.strictTypeChecked`
+4. `tseslint.configs.stylisticTypeChecked`
+5. `eslintPluginUnicorn.configs.recommended`
+6. `src/generate-oxlint-rules.ts` 中的 `teamRules`
+
+oxlint 原生支持的走原生规则；未支持的 unicorn 规则以 `unicorn-js/*` 运行原插件，因此使用方需要安装 `eslint-plugin-unicorn`；其余丢弃。React 规则（hooks、JSX、React Compiler）已内置，非 React 项目不受影响。被丢弃的规则会在生成时列出。
+
+`correctness` 类别整体开启，因此升级 oxlint 可能带来新的报错，这是预期行为。
+
+## 修改规则
+
+1. 在 `teamRules` 中增改规则，格式选项改 `oxfmt.base.ts`。
+2. 运行 `pnpm generate`，提交更新后的 `oxlint.rules.ts`。
+3. 运行 `pnpm check`。
+
+升级 oxlint 或上游 ESLint 插件后，同样需要重新生成并检查 diff。
+
+查看 oxlint 支持的规则（必须指定 `-f json`）：
 
 ```bash
 pnpm exec oxlint --rules -f json
 ```
-
-> `--rules` 不带 `-f json` 时无输出，必须指定格式。

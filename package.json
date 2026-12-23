@@ -15,24 +15,30 @@
   "license": "ISC",
   "author": "bob <fhlqwe@gmail.com>",
   "files": [
-    "oxlint.rules.d.ts",
-    "oxlint.rules.js"
+    "oxfmt.base.ts",
+    "oxlint.rules.ts"
   ],
   "type": "module",
-  "main": "./oxlint.rules.js",
+  "main": "./oxlint.rules.ts",
   "exports": {
     ".": {
-      "types": "./oxlint.rules.d.ts",
-      "default": "./oxlint.rules.js"
+      "types": "./oxlint.rules.ts",
+      "default": "./oxlint.rules.ts"
+    },
+    "./oxfmt": {
+      "types": "./oxfmt.base.ts",
+      "default": "./oxfmt.base.ts"
     }
   },
   "scripts": {
-    "generate": "node src/generate-oxlint-rules.ts",
+    "generate": "node src/generate-oxlint-rules.ts && oxfmt oxlint.rules.ts",
     "lint": "oxlint",
     "fmt": "oxfmt",
-    "type": "tsrs -b --fast"
+    "type": "tsrs -b --fast",
+    "check": "oxfmt --check && oxlint && tsrs -b --fast"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.3.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
@@ -41,5 +47,11 @@
     "oxlint": "^1.99.0",
     "tsrs": "^7.1.0",
     "typescript-eslint": "^8.77.0"
+  },
+  "peerDependencies": {
+    "eslint-plugin-unicorn": "^81.0.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsrs": "^7.1.0"
   }
 }

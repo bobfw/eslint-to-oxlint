@@ -1,3 +1,5 @@
 import { defineConfig } from "oxfmt";
 
-export default defineConfig({});
+import { deferOxfmtConfig } from "./oxfmt.base.ts";
+
+export default defineConfig(deferOxfmtConfig);
